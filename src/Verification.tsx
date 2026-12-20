@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Keyboard,
   Pressable,
   Text,
@@ -8,19 +10,9 @@ import {
   StyleSheet,
   Platform,
 } from 'react-native';
-import Animated, {
-  Easing,
-  FadeIn,
-  FadeInDown,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-  withSequence,
-  withDelay,
-} from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+
 import { delaySeconds, OtpError, type OtpSession } from './client';
-import { Tiles, type Motion } from './Tiles';
+import { Tiles, makeMotion, timing, useReducedMotion } from './Tiles';
 import { times, cleanCode, ROW } from './motion';
 import { accent, ui, Button, ink } from './Art';
 
@@ -104,23 +96,14 @@ export function Verification({
   const alive = useRef(true);
   const retrying = useRef(false);
   const reduced = useReducedMotion();
-  const m: Motion = {
-    entry: useSharedValue(0),
-    bend: useSharedValue(0),
-    spin: useSharedValue(0),
-    close: useSharedValue(0),
-    tick: useSharedValue(0),
-    error: useSharedValue(0),
-    shake: useSharedValue(0),
-    erase: useSharedValue(0),
-  };
-  const { entry } = m;
+  const [m] = useState(makeMotion);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (reduced) m.curve.setValue(0);
+    else timing(m.curve, 0, times.enter).start();
+  }, [m]);
   useEffect(() => {
     alive.current = true;
-    entry.value = withTiming(1, {
-      duration: times.enter,
-      easing: Easing.linear,
-    });
     const timer = setInterval(
       () =>
         setSeconds(
@@ -133,8 +116,9 @@ export function Verification({
       alive.current = false;
       request.current?.abort();
       clearInterval(timer);
+      Object.values(m).forEach((v) => v.stopAnimation());
     };
-  }, [entry, reduced]);
+  }, [m]);
 
   // Focus only after the newly rendered input has mounted.
   useEffect(() => {
@@ -184,51 +168,52 @@ export function Verification({
     setPhase('checking');
     await pause(reduced ? 0 : times.wait);
     if (!alive.current) return;
-    m.bend.value = withTiming(1, { duration: times.bend, easing: ease });
+    if (!reduced) timing(m.curve, 1, times.bend, ease).start();
     await pause(reduced ? 0 : times.bend);
     if (!alive.current) return;
     // Always finish a revolution before the petals unfold into the original row.
     do {
       if (!reduced) {
-        m.spin.value = 0;
-        m.spin.value = withTiming(360, {
-          duration: times.spin,
-          easing: Easing.linear,
-        });
+        m.spin.setValue(0);
+        timing(m.spin, 360, times.spin).start();
       }
       await pause(reduced ? 100 : times.spin);
       if (!alive.current) return;
     } while (result === 'checking');
+    m.spin.setValue(0);
     const outcome = result as Phase;
     setPhase(outcome);
     if (outcome === 'success') {
-      m.close.value = withTiming(1, { duration: 740, easing: ease });
-      m.tick.value = withDelay(
-        610,
-        withTiming(1, { duration: 380, easing: Easing.inOut(Easing.quad) }),
-      );
+      if (reduced) {
+        m.close.setValue(1);
+        m.tick.setValue(1);
+      } else {
+        timing(m.close, 1, 740, ease).start();
+        timing(m.tick, 1, 380, Easing.inOut(Easing.quad), 610).start();
+      }
       await pause(reduced ? 0 : 900);
       if (alive.current) setComplete(true);
       return;
     }
-    m.error.value = 1;
-    m.bend.value = withTiming(0, { duration: times.open, easing: ease });
+    setError(true);
+    if (!reduced) timing(m.curve, 0, times.open, ease).start();
     await pause(reduced ? 0 : times.open);
     if (!alive.current) return;
-    m.shake.value = withSequence(
-      ...[-10, 9, -6, 4, 0].map((x) => withTiming(x, { duration: 68 })),
-    );
+    if (!reduced)
+      Animated.sequence(
+        [-10, 9, -6, 4, 0].map((x) => timing(m.shake, x, 68)),
+      ).start();
     await pause(reduced ? 1300 : 700);
     if (!alive.current) return;
-    m.error.value = 0;
-    m.erase.value = withTiming(1, { duration: 620, easing: Easing.linear });
+    setError(false);
+    if (!reduced) timing(m.erase, 1, 620).start();
     await pause(reduced ? 0 : 630);
     if (!alive.current) return;
     retrying.current = true;
     setCode('');
     setPhase('edit');
     busy.current = false;
-    m.erase.value = 0;
+    m.erase.setValue(0);
   }
   function change(text: string) {
     if (busy.current || sending || Date.now() < blocked.current) return;
@@ -273,23 +258,15 @@ export function Verification({
             gap: 7,
           }}
         >
-          <Svg width={20} height={20}>
-            <Path
-              d="M17 10H3 M9 4L3 10L9 16"
-              stroke={ink}
-              fill="none"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
+          <Text accessible={false} style={{ color: ink, fontSize: 22 }}>
+            ←
+          </Text>
           <Text style={ui.medium}>Back</Text>
         </Pressable>
       )}
       <Animated.View
         testID={`otp-${phase}`}
         key={phase}
-        entering={FadeIn.duration(240)}
         style={[ui.center, { top: 226 }]}
         accessibilityLiveRegion="polite"
       >
@@ -317,7 +294,13 @@ export function Verification({
           </Text>
         )}
       </Animated.View>
-      <Tiles motion={m} code={code} focused={focused && phase === 'edit'} />
+      <Tiles
+        reduced={reduced}
+        error={error}
+        motion={m}
+        code={code}
+        focused={focused && phase === 'edit'}
+      />
       {phase === 'edit' && (
         <>
           <TextInput
@@ -376,10 +359,7 @@ export function Verification({
         </>
       )}
       {complete && (
-        <Animated.View
-          entering={FadeInDown.duration(320)}
-          style={[ui.center, { bottom: 45 }]}
-        >
+        <Animated.View style={[ui.center, { bottom: 45 }]}>
           <Button
             testID="otp-continue"
             label={continueLabel}

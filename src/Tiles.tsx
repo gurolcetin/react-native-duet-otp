@@ -1,110 +1,155 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import Animated, {
-  type SharedValue,
-  Easing,
-  interpolateColor,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-  withRepeat,
-  cancelAnimation,
-  useReducedMotion,
-} from 'react-native-reanimated';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
-  colors,
-  cells,
-  pose,
-  PITCH,
-  CENTER,
-  ROW,
-  smooth,
-  unit,
-} from './motion';
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Platform,
+  View,
+  Text,
+  StyleSheet,
+} from 'react-native';
+import { colors, cells, pose, PITCH, CENTER, ROW } from './motion';
 import { accent, Badge, ui } from './Art';
 
-export type Motion = Record<
-  'entry' | 'bend' | 'spin' | 'close' | 'tick' | 'shake' | 'error' | 'erase',
-  SharedValue<number>
->;
+export function useReducedMotion() {
+  const [enabled, set] = useState(false);
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((value) => {
+        if (active) set(value);
+      })
+      .catch(() => {});
+    const listener = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      set,
+    );
+    return () => {
+      active = false;
+      listener.remove();
+    };
+  }, []);
+  return enabled;
+}
+
+export const timing = (
+  v: Animated.Value,
+  toValue: number,
+  duration: number,
+  easing = Easing.linear,
+  delay = 0,
+) =>
+  Animated.timing(v, {
+    toValue,
+    duration,
+    easing,
+    delay,
+    useNativeDriver: Platform.OS !== 'web',
+    isInteraction: false,
+  });
+
+export function makeMotion() {
+  return {
+    curve: new Animated.Value(-1),
+    spin: new Animated.Value(0),
+    close: new Animated.Value(0),
+    tick: new Animated.Value(0),
+    shake: new Animated.Value(0),
+    erase: new Animated.Value(0),
+  };
+}
+type Motion = ReturnType<typeof makeMotion>;
+const sample = (
+  v: Animated.Value,
+  inputRange: number[],
+  outputRange: number[],
+) => v.interpolate({ inputRange, outputRange, extrapolate: 'clamp' });
+
+// Sample the original curve once. The native driver interpolates it in both
+// directions, with -1 for the envelope, 0 for the row and 1 for the ring.
+const points = Array.from({ length: 81 }, (_, i) => (i - 40) / 40);
+const poses = cells.map((i) =>
+  points.map((t) => pose(i, Math.min(1, t + 1), Math.max(0, t), 0, 0)),
+);
 
 function Tile({
   index,
   digit,
   motion: m,
+  error,
+  reduced,
 }: {
   index: number;
   digit: string;
   motion: Motion;
+  error: boolean;
+  reduced: boolean;
 }) {
-  const roll = useSharedValue(0);
+  const [roll] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    if (!digit) {
-      roll.value = 0;
-      return;
-    }
-    roll.value = 0;
-    roll.value = withTiming(1, {
-      duration: 240,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [digit, roll]);
-
-  const wrap = useAnimatedStyle(() => {
-    const p = pose(
-      index,
-      m.entry.value,
-      m.bend.value,
-      m.spin.value,
-      m.close.value,
-    );
+    roll.setValue(reduced ? 1 : 0);
+    if (!digit || reduced) return;
+    const anim = timing(roll, 1, 240, Easing.out(Easing.cubic));
+    anim.start();
+    return () => anim.stop();
+  }, [digit, roll, reduced]);
+  const { wrap, box, petal, strip } = useMemo(() => {
+    const path = poses[index];
+    const track = (fn: (p: ReturnType<typeof pose>) => number) =>
+      sample(m.curve, points, path.map(fn));
+    const start = (5 - index) * 0.135;
     return {
-      opacity: p.opacity,
-      transform: [
-        { translateX: p.x + m.shake.value },
-        { translateY: p.y - ROW },
-        { rotate: p.rotation + 'deg' },
-        { scale: p.scale },
-      ],
-    };
-  });
-  const box = useAnimatedStyle(() => ({
-    borderColor: m.error.value > 0.5 ? '#f15268' : '#d2d4dd',
-    opacity: 1 - smooth(m.bend.value * 4),
-  }));
-  const petal = useAnimatedStyle(() => {
-    const b = m.bend.value;
-    return {
-      opacity: smooth(b * 5),
-      backgroundColor: interpolateColor(
-        index * 30 -
-          75 +
-          smooth((b - 0.62) / 0.38) *
-            (pose(index, 1, 1, m.spin.value, m.close.value).y -
-              CENTER -
-              (index * 30 - 75)),
-        [-75, 0, 75],
-        ['#d74bd9', '#a34ced', '#5349ec'],
-      ),
-      borderRadius: 14 + 13 * smooth(b * 1.5),
-      transform: [{ scaleX: 1 - b * 0.09 }, { scaleY: 1.37 + b * 0.04 }],
-    };
-  });
-  const strip = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateY:
-          -roll.value * 148 -
-          78 * smooth((m.erase.value - (5 - index) * 0.135) / 0.325),
+      wrap: {
+        opacity: Animated.multiply(
+          track((p) => p.opacity),
+          sample(m.close, [0, 0.56, 1], [1, 1, 0]),
+        ),
+        transform: [
+          { translateX: track((p) => p.x) },
+          { translateY: track((p) => p.y - CENTER) },
+          {
+            rotate: m.curve.interpolate({
+              inputRange: points,
+              outputRange: path.map((p) => p.rotation + 'deg'),
+            }),
+          },
+          {
+            scale: Animated.multiply(
+              track((p) => p.scale),
+              sample(m.close, [0, 0.5, 1], [1, 1.36, 2.68]),
+            ),
+          },
+        ],
       },
-    ],
-  }));
+      box: { opacity: sample(m.curve, [0, 0.25], [1, 0]) },
+      petal: {
+        opacity: sample(m.curve, [0, 0.2], [0, 1]),
+        backgroundColor: colors[index],
+        transform: [
+          { scaleX: sample(m.curve, [0, 1], [1, 0.91]) },
+          { scaleY: sample(m.curve, [0, 1], [1.37, 1.41]) },
+        ],
+      },
+      strip: Animated.add(
+        Animated.multiply(roll, -148),
+        sample(m.erase, [start, start + 0.325], [0, -78]),
+      ),
+    };
+  }, [index, m, roll]);
   const num = Number(digit);
   return (
     <Animated.View style={[styles.tile, wrap]}>
-      <Animated.View style={[styles.box, box]}>
+      <Animated.View
+        style={[
+          styles.box,
+          box,
+          { borderColor: error ? '#f15268' : '#d2d4dd' },
+        ]}
+      >
         {!!digit && (
-          <Animated.View style={[styles.strip, strip]}>
+          <Animated.View
+            style={[styles.strip, { transform: [{ translateY: strip }] }]}
+          >
             {[(num + 8) % 10, (num + 9) % 10, num].map((d, j) => (
               <Text
                 key={j}
@@ -120,104 +165,132 @@ function Tile({
           </Animated.View>
         )}
       </Animated.View>
-      <Animated.View
-        style={[styles.petal, { backgroundColor: colors[index] }, petal]}
-      />
+
+      <Animated.View style={[styles.petal, { borderRadius: 27 }, petal]} />
     </Animated.View>
   );
 }
-
 function Cursor({
   index,
   active,
-  entry,
+  reduced,
+  curve,
 }: {
   index: number;
   active: boolean;
-  entry: SharedValue<number>;
+  reduced: boolean;
+  curve: Animated.Value;
 }) {
-  const x = useSharedValue(index),
-    blink = useSharedValue(1);
-  const reduced = useReducedMotion();
+  const [x] = useState(() => new Animated.Value(index));
+  const [blink] = useState(() => new Animated.Value(1));
   useEffect(() => {
-    x.value = withTiming(index, { duration: 150 });
-    blink.value = 1;
-    if (active && !reduced)
-      blink.value = withRepeat(withTiming(0.06, { duration: 560 }), -1, true);
-    return () => cancelAnimation(blink);
-  }, [active, index, x, blink, reduced]);
-  const outline = useAnimatedStyle(() => ({
-    opacity: active ? smooth((entry.value - 0.78) / 0.22) : 0,
-    transform: [{ translateX: (x.value - 2.5) * PITCH }],
-  }));
-  const caret = useAnimatedStyle(() => ({ opacity: blink.value }));
+    const move = timing(x, index, reduced ? 0 : 150);
+    const flash = Animated.loop(
+      Animated.sequence([timing(blink, 0.06, 560), timing(blink, 1, 560)]),
+    );
+    blink.setValue(1);
+    move.start();
+    if (active && !reduced) flash.start();
+    return () => {
+      move.stop();
+      flash.stop();
+    };
+  }, [index, active, reduced, x, blink]);
+  if (!active) return null;
   return (
-    <Animated.View style={[styles.tile, styles.cursor, outline]}>
+    <Animated.View
+      style={[
+        styles.tile,
+        styles.cursor,
+        {
+          top: ROW - 37,
+          opacity: sample(curve, [-0.22, 0], [0, 1]),
+          transform: [
+            { translateX: sample(x, [0, 5], [-2.5 * PITCH, 2.5 * PITCH]) },
+          ],
+        },
+      ]}
+    >
       <Animated.View
-        style={[{ width: 1.7, height: 30, backgroundColor: accent }, caret]}
+        style={{
+          width: 1.7,
+          height: 30,
+          backgroundColor: accent,
+          opacity: blink,
+        }}
       />
     </Animated.View>
   );
 }
 
 function Check({ motion: m }: { motion: Motion }) {
-  const badge = useAnimatedStyle(() => ({
-    opacity: smooth((m.close.value - 0.35) / 0.37),
-    transform: [
-      {
-        scale:
-          0.4 +
-          0.6 * m.close.value +
-          0.135 * Math.sin(Math.PI * m.close.value ** 3),
-      },
-    ],
-  }));
-  const short = useAnimatedStyle(() => ({
-    width: 24 * unit(m.tick.value * 2.7),
-  }));
-  const long = useAnimatedStyle(() => ({
-    width: 47 * unit((m.tick.value - 0.36) / 0.64),
-  }));
   return (
     <Animated.View
-      style={[{ position: 'absolute', top: CENTER - 65, left: 155 }, badge]}
+      style={{
+        position: 'absolute',
+        top: CENTER - 65,
+        left: 155,
+        opacity: sample(m.close, [0.35, 0.72], [0, 1]),
+        transform: [
+          { scale: sample(m.close, [0, 0.62, 0.86, 1], [0.4, 0.86, 1.06, 1]) },
+        ],
+      }}
     >
       <Badge />
-      <View
-        style={{
-          position: 'absolute',
-          top: 61,
-          left: 37,
-          width: 24,
-          transform: [{ rotate: '45deg' }],
-        }}
-      >
-        <Animated.View style={[styles.stroke, short]} />
-      </View>
-      <View
-        style={{
-          position: 'absolute',
-          top: 53,
-          left: 46,
-          width: 47,
-          transform: [{ rotate: '-45deg' }],
-        }}
-      >
-        <Animated.View style={[styles.stroke, long]} />
-      </View>
+      {[
+        { left: 37, top: 61, width: 24, rotate: '45deg', range: [0, 0.37] },
+        { left: 46, top: 53, width: 47, rotate: '-45deg', range: [0.36, 1] },
+      ].map(({ left, top, width, rotate, range }) => (
+        <View
+          key={left}
+          style={{
+            position: 'absolute',
+            top,
+            left,
+            width,
+            transform: [{ rotate }],
+          }}
+        >
+          <Animated.View
+            style={[
+              styles.stroke,
+              {
+                width,
+                opacity: sample(m.tick, [range[0], range[0] + 0.04], [0, 1]),
+                transform: [
+                  { translateX: sample(m.tick, range, [-width / 2, 0]) },
+                  { scaleX: sample(m.tick, range, [0, 1]) },
+                ],
+              },
+            ]}
+          />
+        </View>
+      ))}
     </Animated.View>
   );
 }
 
 export function Tiles({
   code,
-  motion,
   focused,
+  motion: m,
+  error,
+  reduced,
 }: {
   code: string;
-  motion: Motion;
   focused: boolean;
+  motion: Motion;
+  error: boolean;
+  reduced: boolean;
 }) {
+  const turn = useMemo(
+    () =>
+      Animated.add(m.spin, Animated.multiply(m.close, 65)).interpolate({
+        inputRange: [0, 425],
+        outputRange: ['0deg', '425deg'],
+      }),
+    [m],
+  );
   return (
     <View
       pointerEvents="none"
@@ -225,15 +298,38 @@ export function Tiles({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {cells.map((i) => (
-        <Tile key={i} digit={code[i] ?? ''} index={i} motion={motion} />
-      ))}
+      <Animated.View
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: CENTER - 220,
+          width: 440,
+          height: 440,
+          transform: [
+            { translateX: m.shake },
+            { rotate: turn },
+            { scale: sample(m.close, [0, 1], [1, 0.28]) },
+          ],
+        }}
+      >
+        {cells.map((i) => (
+          <Tile
+            key={i}
+            index={i}
+            digit={code[i] ?? ''}
+            motion={m}
+            error={error}
+            reduced={reduced}
+          />
+        ))}
+      </Animated.View>
       <Cursor
         index={Math.min(5, code.length)}
-        active={focused && code.length < 6}
-        entry={motion.entry}
+        active={focused}
+        reduced={reduced}
+        curve={m.curve}
       />
-      <Check motion={motion} />
+      <Check motion={m} />
     </View>
   );
 }
@@ -241,7 +337,7 @@ const styles = StyleSheet.create({
   tile: {
     position: 'absolute',
     left: 193,
-    top: ROW - 37,
+    top: 183,
     width: 54,
     height: 74,
     alignItems: 'center',
