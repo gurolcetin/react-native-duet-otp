@@ -1,0 +1,44 @@
+appId: dev.duetotp.demo
+---
+- extendedWaitUntil:
+    visible:
+      id: "duet-start"
+    timeout: 20000
+- tapOn:
+    id: "duet-start"
+- extendedWaitUntil:
+    visible:
+      id: "otp-code"
+    timeout: 10000
+- tapOn:
+    id: "otp-code"
+- inputText: "187594"
+- extendedWaitUntil:
+    visible: "That code isn.t right."
+    timeout: 9000
+- extendedWaitUntil:
+    visible:
+      id: "otp-code"
+    timeout: 10000
+- tapOn:
+    id: "otp-code"
+- inputText: "090810"
+- extendedWaitUntil:
+    visible:
+      id: "otp-continue"
+    timeout: 10000
+- assertVisible: "Your email is confirmed."
+- tapOn:
+    id: "otp-continue"
+- assertVisible:
+    id: "duet-start"
+- tapOn:
+    id: "duet-start"
+- extendedWaitUntil:
+    visible:
+      id: "otp-back"
+    timeout: 10000
+- tapOn:
+    id: "otp-back"
+- assertVisible:
+    id: "duet-start"

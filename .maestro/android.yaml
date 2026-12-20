@@ -1,0 +1,6 @@
+appId: dev.duetotp.demo
+name: Duet Android
+---
+- launchApp:
+    clearState: true
+- runFlow: verify.yaml
