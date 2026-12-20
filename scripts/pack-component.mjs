@@ -1,4 +1,4 @@
-// Build a local, Metro-consumable component package without the example app.
+// Ship only the component, its assets, the example and the API client.
 import {
   cpSync,
   readFileSync,
@@ -9,40 +9,27 @@ import {
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+const root = JSON.parse(readFileSync('package.json', 'utf8'));
 const folder = mkdtempSync(join(tmpdir(), 'duet-otp-'));
 try {
-  const { version, dependencies } = JSON.parse(
-    readFileSync('package.json', 'utf8'),
-  );
-  const names = [
-    'react',
-    'react-native',
-    'react-native-reanimated',
-    'react-native-worklets',
-    'react-native-svg',
-    'expo-font',
-    '@expo-google-fonts/outfit',
-  ];
-  const peerDependencies = Object.fromEntries(
-    names.map((k) => [k, dependencies[k]]),
-  );
-  cpSync('src', join(folder, 'src'), { recursive: true });
-  cpSync('README.md', join(folder, 'README.md'));
+  const manifest = {
+    name: root.name,
+    version: root.version,
+    description: root.description,
+    repository: root.repository,
+    main: root['react-native'],
+    'react-native': root['react-native'],
+    types: root.types,
+    exports: root.exports,
+    peerDependencies: root.peerDependencies,
+  };
+  for (const path of [...root.files, 'README.md']) {
+    cpSync(path, join(folder, path), { recursive: true });
+  }
   writeFileSync(
     join(folder, 'package.json'),
-    JSON.stringify(
-      {
-        name: 'react-native-duet-otp',
-        version,
-        private: true,
-        main: 'src/index.ts',
-        'react-native': 'src/index.ts',
-        types: 'src/index.ts',
-        peerDependencies,
-      },
-      null,
-      2,
-    ),
+    JSON.stringify(manifest, null, 2),
   );
   execFileSync(process.execPath, [process.env.npm_execpath, 'pack', folder], {
     stdio: 'inherit',
