@@ -8,8 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useReducedMotion } from './src/Tiles';
 import { Artboard } from './src/OtpScreen';
 import { Paper, Button, ui, accent } from './src/Art';
 import { Verification } from './src/Verification';
@@ -21,7 +20,7 @@ const verify = async (value: string) => value === DEMO_CODE;
 const send = async () =>
   new Promise<void>((resolve) => setTimeout(resolve, 350));
 
-function Demo() {
+export default function App() {
   const reduced = useReducedMotion();
   const [email, setEmail] = useState('hello@example.com');
   const [stage, setStage] = useState<'intro' | 'sending' | 'folding' | 'otp'>(
@@ -171,13 +170,5 @@ function Demo() {
         />
       )}
     </Artboard>
-  );
-}
-
-export default function App() {
-  return (
-    <SafeAreaProvider>
-      <Demo />
-    </SafeAreaProvider>
   );
 }

@@ -1,50 +1,55 @@
-# Duet OTP
+# Duet OTP 1.1.1
 
-React Native ve TypeScript ile hazırlanmış altı haneli e-posta doğrulama ekranı. Kod kutuları doğrulama sırasında dönen bir halkaya, başarı durumunda onay rozetine dönüşür. Yanlış kodda kutular tekrar açılır ve giriş temizlenir.
+React Native uygulamalarına eklenebilen altı haneli doğrulama ekranı. Kod kutuları doğrulama sırasında dönen bir halka oluşturur. Başarılı girişte onay rozeti görünür. Hatalı kodda kutular tekrar açılır.
 
-**[iPhone 16 Pro’da dene](https://snack.expo.dev/arIqSmphapU6OwolBs6H0?platform=ios) · [Pixel 9 Pro’da dene](https://snack.expo.dev/arIqSmphapU6OwolBs6H0?platform=android)**
+**[iOS demosu](https://snack.expo.dev/BViy8ACSAxmTjoBTUHfTa?platform=ios) · [Android demosu](https://snack.expo.dev/BViy8ACSAxmTjoBTUHfTa?platform=android) · [Web demosu](https://snack.expo.dev/BViy8ACSAxmTjoBTUHfTa?platform=web)**
 
-Expo Snack'te **Tap to Start** seçeneğine basın. iOS'ta **Open** ile devam edin. Android’de Expo Go menüsü çıkarsa sağ üstten kapatın. **Send verification code** düğmesine basın. Önce `187594`, ardından `090810` girin. Demo ağ isteği yapmaz ve e-posta göndermez. Ekranlarda yalnızca örnek veri kullanın.
+Snack’te **Tap to Start**, ardından **Send verification code** seçeneğini kullanın. Hata animasyonunu görmek için `187594`, başarılı doğrulama için `090810` girin. Demo e-posta göndermez. Yalnızca örnek veri kullanın.
 
-| Kullanım | Başlangıç noktası |
+| İhtiyaç | Dosya |
 | --- | --- |
-| Animasyonu yerelde çalıştırmak | [Demo uygulaması](App.tsx) |
-| Mevcut uygulamaya eklemek | [OtpScreen](src/OtpScreen.tsx) ve [tam entegrasyon örneği](examples/EmailVerification.tsx) |
-| API sözleşmesini değiştirmek | [HTTP istemcisi](src/client.ts) |
-| Hızı, şekli veya renkleri ayarlamak | [Hareket hesapları](src/motion.ts), [kutular](src/Tiles.tsx) ve [vektör çizimler](src/Art.tsx) |
-| Metinleri ve durumları düzenlemek | [Doğrulama akışı](src/Verification.tsx) |
+| Mevcut React Native uygulamasına entegrasyon | [OtpScreen](src/OtpScreen.tsx) ve [e-posta doğrulama örneği](examples/EmailVerification.tsx) |
+| Backend bağlantısı | [HTTP istemcisi](src/client.ts) |
+| Animasyonlar ve görünüm | [Hareket](src/motion.ts), [kod kutuları](src/Tiles.tsx), [zarf](src/Art.tsx) |
+| Doğrulama durumları | [Verification](src/Verification.tsx) |
+| Expo ile çalışan örnek uygulama | [App.tsx](App.tsx) |
 
-## 1. Demo uygulamasını çalıştırma
+## 1. Kütüphaneyi uygulamanıza ekleme
 
-Proje Expo SDK 58, React Native 0.88.2 ve React 19.3 kullanır. Node.js 24 LTS (24.3 veya üzeri 24.x) ile proje kökünde çalıştırın.
+`react-native-duet-otp` yalnızca React ve React Native gerektirir. Kod kutularının hareketi React Native Animated ile iOS ve Android’de native sürücü üzerinde çalışır. Expo yalnızca demo ve test araçlarında kullanılır. Çizimler paketle birlikte gelen PNG dosyalarından, yazılar sistem yazı tipinden yüklenir. Kütüphanenin çalışma zamanında Expo, SVG modülü veya font kurulumu gerekmez.
+
+### Paketi edinme
+
+Hazır `react-native-duet-otp-1.1.1.tgz` dosyasını uygulamanızın kök dizinine koyun. Paket npm kayıt sisteminde yayımlanmadı. Arşivi kendiniz oluşturmak isterseniz bu deponun kökünde Node.js 24 ile aşağıdaki komutu çalıştırın. Paketleme için demo bağımlılıklarını kurmak gerekmez.
+
+```bash
+npm run pack:component
+```
+
+### React Native CLI ve Expo projelerinde ortak kurulum
+
+Uygulamanızın kökünde çalıştırın. Bu sürüm React Native 0.88.2 ve React 19.3.0 ile paketlendi. Ek bir native modül, Babel eklentisi veya Pod kurulumu gerekmiyor. CI kullanıyorsanız TGZ dosyasını derleme ortamına da ekleyin.
+
+```bash
+npm install ./react-native-duet-otp-1.1.1.tgz
+```
+
+React Native CLI kullanıyorsanız Metro’yu `npx react-native start --reset-cache` ile başlatın. Ayrı bir terminalde `npx react-native run-ios` veya `npx react-native run-android` çalıştırın. Mevcut Expo projenizde `npx expo start --clear` yeterlidir.
+
+## 2. Demo ve Expo Go
+
+Bu deponun kökünde Node.js 24 LTS ile çalıştırın. Demo Expo SDK 58 kullanır. iOS için macOS ve Xcode, Android için Android SDK ve açık bir emülatör gerekir.
 
 ```bash
 npm ci
-npm start
-```
-
-SDK 58 ile uyumlu Expo Go kullanın. Tarayıcı için `npm run web`, yerel Android ve iOS derlemeleri için sırasıyla `npx expo run:android` ve `npx expo run:ios` çalıştırın. iOS için macOS ve Xcode, Android için Android SDK ve çalışan bir sanal cihaz gerekir.
-
-**Sürümler** — Bulut önizlemesinde Expo Go uyumluluğu için SDK 54, JavaScript'e çevrilmiş kaynak ve sistem yazı tipi kullanıldı. Bu depodaki TypeScript uygulaması SDK 58 ile Outfit yazı tipini kullanır. Bulut oturumları geçicidir ve hizmetin kullanım sınırlarına tabidir.
-
-## 2. Mevcut Expo uygulamasına ekleme
-
-### Yerel npm paketini kullanma
-
-Bu depoda `npm run pack:component` komutunu çalıştırın. Oluşan `react-native-duet-otp-1.0.0.tgz` dosyasını kendi uygulamanızın köküne kopyalayın. Paket npm kayıt sisteminde yayımlanmamıştır. SDK 58 kullanan hedef uygulamada aşağıdaki komutları çalıştırın.
-
-```bash
-npx expo install expo-font react-native-svg react-native-reanimated react-native-worklets
-npm install @expo-google-fonts/outfit
-npm install ./react-native-duet-otp-1.0.0.tgz
 npx expo start --clear
 ```
 
-Paket, Metro'nun derlediği TypeScript kaynaklarını içerir. Özel geliştirme istemcinize yeni bir native bağımlılık eklediyseniz istemciyi yeniden derleyin. CI kullanıyorsanız kurulumda başvurulan yerel paketin de erişilebilir olmasını sağlayın.
+- Web için `npm run web`, yerel derlemeler için `npx expo run:android` veya `npx expo run:ios` kullanın.
+- Önceki Snack bağlantısında `PlatformConstants` ve `Evaluating react-native-svg.js` gördüyseniz Expo Go’daki eski oturumu kapatıp bu sayfanın başındaki **yeni** bağlantıyı açın. Telefonda SDK 58 ile uyumlu Expo Go kullanın. Eski QR kod önceki sürümü açar.
+- 1.1.1 sürümünün bileşeninde `react-native-svg` yüklenmez. Hata devam ederse yerel projede `npx expo install --check` ile SDK uyumunu kontrol edin. Snack bulut oturumları geçicidir ve hizmetin kullanım sınırlarına tabidir.
 
-Alternatif olarak bu deponun `src` klasörünü tüm içeriğiyle kendi uygulamanızın `src/duet-otp` dizinine kopyalayabilirsiniz. Aynı bağımlılıkları kurup aşağıdaki import yolunu kendi dizininize göre değiştirin. Kopyalama yönteminde TGZ kurulumu gerekmez.
-
-### Kendi servisinize bağlama
+## 3. Kendi servisinize bağlama
 
 [EmailVerification.tsx](examples/EmailVerification.tsx) ilk gönderimi, bekleme durumunu, hata yönetimini ve iptali içerir. Bu dosyayı kendi uygulamanıza alırken `../src` importunu `react-native-duet-otp` olarak değiştirin. Kullanıcının adresini kendi formunuzdan alıyorsanız aşağıdaki daha kısa akış yeterlidir.
 
@@ -96,7 +101,7 @@ export function VerifyEmail({ email, onVerified }: {
 
 Bileşeni tam ekran bir rota olarak açın. Her yeni doğrulama işleminde yeni bir oturum başlatın. Başarı animasyonu bittikten sonra kullanıcı devam düğmesine basınca `onVerified` çağrılır. Bu noktada `proof` değerini asıl işlemi tamamlayan sunucu uç noktasına gönderin. Gezinme ve oturum açma kararını o işlemin sonucuna göre verin.
 
-## 3. Backend sözleşmesi
+### Backend sözleşmesi
 
 `baseUrl` sonuna aşağıdaki yollar eklenir. Tüm istekler HTTPS üzerinden JSON gövdeli POST istekleridir. Alan isimleri ASP.NET Core'un varsayılan web JSON biçimiyle kullanılabilir. C# tarafında kodu `string` olarak tanımlayın ki başındaki sıfır korunabilsin.
 
@@ -139,13 +144,13 @@ Burada `myApi` ve `navigation` uygulamanızın kendi servisleridir. Bu örnek, s
 | Komut | Kapsam |
 | --- | --- |
 | `npm run typecheck` | Kaynaklar, entegrasyon örneği ve TypeScript testleri |
-| `npm test` | Hareket testleri ve her iki Jest projesi |
+| `npm test` | Hareket ve paket bağımlılığı testleri ile her iki Jest projesi |
 | `npm run test:ios` | iOS ayarlarıyla bileşen ve API testleri |
 | `npm run test:android` | Android ayarlarıyla bileşen ve API testleri |
 | `npm run e2e:ios` | iOS Simulator üzerinde Maestro akışı |
 | `npm run e2e:android` | Android Emulator üzerinde Maestro akışı |
 
-Jest testleri yerel animasyon katmanını ve yazı tipi yüklemeyi taklit eder. Başında sıfır olan kod, yapıştırma, çift gönderim, yanlış kod sonrası tekrar giriş, başarı kanıtı, ağ hatası, yeniden gönderim, 429, zaman aşımı ve ekrandan çıkış kontrol edilir. API testleri sahte HTTP yanıtlarıyla çalışır. GitHub Actions yapılandırması iki platform için tür kontrolünü, testleri ve Expo paketlemeyi çalıştırır.
+Jest testleri React Native bileşenlerini JavaScript ortamında çalıştırır. Başında sıfır olan kod, yapıştırma, çift gönderim, yanlış kod sonrası tekrar giriş, başarı kanıtı, ağ hatası, yeniden gönderim, 429, zaman aşımı ve ekrandan çıkış kontrol edilir. API testleri sahte HTTP yanıtlarıyla çalışır. GitHub Actions yapılandırması iki platform için tür kontrolünü, testleri ve Expo paketlemeyi çalıştırır.
 
 ### Cihaz üzerinde Maestro
 
@@ -165,4 +170,4 @@ npm run e2e:android
 
 ## Referans
 
-[Animasyon referansı](https://www.instagram.com/reel/DhKTclVJY2y/) · [Expo](https://docs.expo.dev/) · [Reanimated](https://docs.swmansion.com/react-native-reanimated/) · [Maestro](https://docs.maestro.dev/)
+[Animasyon referansı](https://www.instagram.com/reel/DhKTclVJY2y/) · [Expo](https://docs.expo.dev/) · [React Native Animated](https://reactnative.dev/docs/animated) · [Maestro](https://docs.maestro.dev/)
